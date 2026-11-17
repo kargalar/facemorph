@@ -3,6 +3,8 @@ abstract final class AppConstants {
   static const premiumProductId = 'oneframe_premium_monthly';
   static const premiumTestAccountEmail = 'm.islam0422@gmail.com';
   static const premiumTestOverrideKey = 'premium_test_override';
+  static const offlineModeKey = 'offline_mode';
+  static const cachedUserKeyPrefix = 'cached_app_user_';
   static const privacyPolicyUrl =
       'https://app-documents-bway-2026.web.app/legal/facemorph/privacy-policy';
   static const termsOfUseUrl =

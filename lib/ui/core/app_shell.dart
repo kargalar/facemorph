@@ -5,19 +5,25 @@ import '../../config/app_constants.dart';
 import '../../core/l10n/app_strings.dart';
 
 class AppShell extends StatelessWidget {
-  const AppShell({required this.navigationShell, super.key});
+  const AppShell({
+    required this.navigationShell,
+    this.offlineMode = false,
+    super.key,
+  });
 
   final StatefulNavigationShell navigationShell;
+  final bool offlineMode;
 
   @override
   Widget build(BuildContext context) {
     final strings = AppStrings.of(context);
     final destinations = [
-      NavigationDestination(
-        icon: const Icon(Icons.explore_outlined),
-        selectedIcon: const Icon(Icons.explore_rounded),
-        label: strings.explore,
-      ),
+      if (!offlineMode)
+        NavigationDestination(
+          icon: const Icon(Icons.explore_outlined),
+          selectedIcon: const Icon(Icons.explore_rounded),
+          label: strings.explore,
+        ),
       NavigationDestination(
         icon: const Icon(Icons.circle_outlined),
         selectedIcon: const Icon(Icons.circle),
@@ -29,6 +35,9 @@ class AppShell extends StatelessWidget {
         label: strings.profile,
       ),
     ];
+    final selectedIndex = offlineMode
+        ? (navigationShell.currentIndex - 1).clamp(0, destinations.length - 1)
+        : navigationShell.currentIndex;
     return LayoutBuilder(
       builder: (context, constraints) {
         final useRail =
@@ -39,7 +48,7 @@ class AppShell extends StatelessWidget {
               children: [
                 SafeArea(
                   child: NavigationRail(
-                    selectedIndex: navigationShell.currentIndex,
+                    selectedIndex: selectedIndex,
                     onDestinationSelected: _goBranch,
                     labelType: NavigationRailLabelType.all,
                     leading: Padding(
@@ -72,7 +81,7 @@ class AppShell extends StatelessWidget {
         return Scaffold(
           body: navigationShell,
           bottomNavigationBar: NavigationBar(
-            selectedIndex: navigationShell.currentIndex,
+            selectedIndex: selectedIndex,
             onDestinationSelected: _goBranch,
             destinations: destinations,
           ),
@@ -82,9 +91,10 @@ class AppShell extends StatelessWidget {
   }
 
   void _goBranch(int index) {
+    final branchIndex = offlineMode ? index + 1 : index;
     navigationShell.goBranch(
-      index,
-      initialLocation: index == navigationShell.currentIndex,
+      branchIndex,
+      initialLocation: branchIndex == navigationShell.currentIndex,
     );
   }
 }

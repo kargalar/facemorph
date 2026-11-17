@@ -18,6 +18,7 @@ class ProfileScreen extends StatelessWidget {
       builder: (context, _) {
         final strings = AppStrings.of(context);
         final user = viewModel.user;
+        final avatarUrl = viewModel.offlineMode ? null : user?.photoUrl;
         return ConstrainedPage(
           child: ListView(
             children: [
@@ -33,10 +34,10 @@ class ProfileScreen extends StatelessWidget {
                 children: [
                   CircleAvatar(
                     radius: 34,
-                    backgroundImage: user?.photoUrl != null
-                        ? NetworkImage(user!.photoUrl!)
+                    backgroundImage: avatarUrl != null
+                        ? NetworkImage(avatarUrl)
                         : null,
-                    child: user?.photoUrl == null
+                    child: avatarUrl == null
                         ? const Icon(Icons.person_rounded, size: 34)
                         : null,
                   ),

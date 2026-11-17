@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:firebase_auth/firebase_auth.dart' as auth;
@@ -46,6 +47,7 @@ class AppViewModel extends ChangeNotifier {
   ProductDetails? _premiumProduct;
   String? _error;
   var _photoCacheGeneration = 0;
+  bool _offlineModeFallback = false;
 
   AppUser? get user => _user;
   List<DailyPhoto> get photos => List.unmodifiable(_photos);
@@ -60,6 +62,9 @@ class AppViewModel extends ChangeNotifier {
   ProductDetails? get premiumProduct => _premiumProduct;
   String? get error => _error;
   bool get isAuthenticated => _repository.currentAuthUser != null;
+  bool get offlineMode =>
+      _preferences?.getBool(AppConstants.offlineModeKey) ??
+      _offlineModeFallback;
   bool get isPremiumTestAccount =>
       _user?.email.trim().toLowerCase() == AppConstants.premiumTestAccountEmail;
   bool get premiumTestEnabled =>
@@ -104,7 +109,7 @@ class AppViewModel extends ChangeNotifier {
   }
 
   Future<void> _onAuthChanged(auth.User? user) async {
-    _photoCacheGeneration++;
+    final generation = ++_photoCacheGeneration;
     await _cancelDataSubscriptions();
     _user = null;
     _photos = const [];
@@ -113,14 +118,45 @@ class AppViewModel extends ChangeNotifier {
     _publicUsers = const [];
     _followingIds = const {};
     if (user != null) {
+      _user = _loadCachedUser(user);
+      final localPhotos = await _photoCache.loadLocalPhotos(user.uid);
+      if (generation != _photoCacheGeneration ||
+          _repository.currentAuthUser?.uid != user.uid) {
+        return;
+      }
+      _photos = localPhotos;
+      if (offlineMode) {
+        _initializing = false;
+        notifyListeners();
+        final needsDownload = localPhotos.any(
+          (photo) =>
+              photo.localPath == null && photo.imageUrl.startsWith('http'),
+        );
+        if (needsDownload) {
+          unawaited(_prepareOwnPhotos(localPhotos, user.uid, generation));
+        }
+        return;
+      }
+
+      notifyListeners();
       try {
         await _repository.ensureCurrentUser();
       } catch (error) {
         _error = error.toString();
       }
+      if (generation != _photoCacheGeneration ||
+          _repository.currentAuthUser?.uid != user.uid ||
+          offlineMode) {
+        _initializing = false;
+        notifyListeners();
+        return;
+      }
       _subscriptions.add(
         _repository.watchCurrentUser().listen((value) {
           _user = value;
+          if (value != null) {
+            unawaited(_cacheUser(value));
+          }
           notifyListeners();
         }),
       );
@@ -226,14 +262,73 @@ class AppViewModel extends ChangeNotifier {
   });
 
   Future<void> deletePhoto(DailyPhoto photo) => _run(() async {
-    await _repository.deletePhoto(photo);
+    final hasRemoteCopy =
+        (photo.storagePath != null && photo.storagePath!.isNotEmpty) ||
+        photo.imageUrl.startsWith('http');
+    if (!offlineMode && hasRemoteCopy) {
+      await _repository.deletePhoto(photo);
+    }
     await _photoCache.deleteLocal(photo);
+    _photos = _photos.where((item) => item.id != photo.id).toList();
+    notifyListeners();
   });
+
   Future<void> deleteAllPhotos() => _run(() async {
     final photos = _photos;
-    await _repository.deleteAllPhotos();
+    if (!offlineMode) {
+      await _repository.deleteAllPhotos();
+    }
     await Future.wait(photos.map(_photoCache.deleteLocal));
+    _photos = const [];
+    notifyListeners();
   });
+
+  Future<void> setOfflineMode(bool enabled) async {
+    if (offlineMode == enabled) return;
+    _offlineModeFallback = enabled;
+    await _preferences?.setBool(AppConstants.offlineModeKey, enabled);
+
+    if (enabled) {
+      _feed = const [];
+      _friendsFeed = const [];
+      _publicUsers = const [];
+      notifyListeners();
+
+      final authUser = _repository.currentAuthUser;
+      if (authUser == null) return;
+
+      await _run(() async {
+        final generation = ++_photoCacheGeneration;
+        var currentPhotos = _photos;
+        if (currentPhotos.isEmpty) {
+          try {
+            currentPhotos = await _repository
+                .watchMyPhotos()
+                .first
+                .timeout(AppConstants.transferRequestTimeout);
+          } catch (_) {
+            currentPhotos = await _photoCache.loadLocalPhotos(authUser.uid);
+          }
+        }
+        await _cancelDataSubscriptions();
+        final merged = await _photoCache.mergeWithLocalPhotos(
+          currentPhotos,
+          authUser.uid,
+        );
+        final prepared = await _photoCache.prepareOwnPhotos(merged);
+        if (generation != _photoCacheGeneration ||
+            _repository.currentAuthUser?.uid != authUser.uid) {
+          return;
+        }
+        _photos = prepared;
+        notifyListeners();
+      });
+      return;
+    }
+
+    notifyListeners();
+    await _onAuthChanged(_repository.currentAuthUser);
+  }
 
   Future<void> setPublic(bool value) async {
     final previous = _user;
@@ -296,7 +391,34 @@ class AppViewModel extends ChangeNotifier {
 
   void _setOwnPhotos(List<DailyPhoto> photos, String ownerId) {
     final generation = ++_photoCacheGeneration;
-    _photos = photos;
+    final previousById = {for (final photo in _photos) photo.id: photo};
+    final cloudIds = <String>{};
+    final updated = <DailyPhoto>[];
+
+    for (final photo in photos) {
+      cloudIds.add(photo.id);
+      final previous = previousById[photo.id];
+      final reusableLocalPath = previous != null &&
+              (previous.imageUrl == photo.imageUrl ||
+                  !previous.imageUrl.startsWith('http'))
+          ? previous.localPath
+          : null;
+      final localPath = photo.localPath ?? reusableLocalPath;
+      updated.add(
+        localPath != null ? photo.copyWith(localPath: localPath) : photo,
+      );
+    }
+
+    for (final existing in _photos) {
+      if (cloudIds.contains(existing.id)) continue;
+      if (!existing.imageUrl.startsWith('http') &&
+          (existing.storagePath == null || existing.storagePath!.isEmpty)) {
+        updated.add(existing);
+      }
+    }
+
+    updated.sort((a, b) => b.capturedAt.compareTo(a.capturedAt));
+    _photos = updated;
     notifyListeners();
     unawaited(_prepareOwnPhotos(photos, ownerId, generation));
   }
@@ -306,7 +428,8 @@ class AppViewModel extends ChangeNotifier {
     String ownerId,
     int generation,
   ) async {
-    final prepared = await _photoCache.prepareOwnPhotos(photos);
+    final merged = await _photoCache.mergeWithLocalPhotos(photos, ownerId);
+    final prepared = await _photoCache.prepareOwnPhotos(merged);
     if (generation != _photoCacheGeneration ||
         _repository.currentAuthUser?.uid != ownerId) {
       return;
@@ -316,19 +439,103 @@ class AppViewModel extends ChangeNotifier {
   }
 
   Future<void> _savePhoto(File file, DateTime capturedAt) async {
-    final ownerId = _repository.currentAuthUser?.uid;
-    if (ownerId == null) throw StateError('Authentication required');
-    await _photoCache.cacheOwnPhoto(
+    final authUser = _repository.currentAuthUser;
+    if (authUser == null) throw StateError('Authentication required');
+    final ownerId = authUser.uid;
+    final currentUser = _user;
+    final localPhoto = await _photoCache.cacheOwnPhoto(
       source: file,
       ownerId: ownerId,
       capturedAt: capturedAt,
+      ownerName: currentUser?.displayName ?? authUser.displayName ?? '',
+      ownerAvatarUrl: currentUser?.photoUrl ?? authUser.photoURL,
+      isPublic: !offlineMode &&
+          (currentUser?.isPublic ?? AppConstants.defaultPublicPhotos),
     );
-    await _repository.savePhoto(file, capturedAt);
+    _upsertLocalPhoto(localPhoto);
+    if (!offlineMode) {
+      await _repository.savePhoto(file, capturedAt);
+    }
     try {
       await _notificationService?.skipTodayForPhoto(capturedAt);
     } catch (_) {
       // A reminder scheduling failure must not make a saved photo look failed.
     }
+  }
+
+  void _upsertLocalPhoto(DailyPhoto photo) {
+    final updated = [
+      photo,
+      for (final existing in _photos)
+        if (existing.id != photo.id) existing,
+    ]..sort((a, b) => b.capturedAt.compareTo(a.capturedAt));
+    _photos = updated;
+    notifyListeners();
+  }
+
+  Future<void> _cacheUser(AppUser user) async {
+    await _preferences?.setString(
+      '${AppConstants.cachedUserKeyPrefix}${user.id}',
+      jsonEncode({
+        'id': user.id,
+        'displayName': user.displayName,
+        'email': user.email,
+        'photoUrl': user.photoUrl,
+        'isPublic': user.isPublic,
+        'trialStartedAt': user.trialStartedAt.toUtc().toIso8601String(),
+        'premiumUntil': user.premiumUntil?.toUtc().toIso8601String(),
+      }),
+    );
+  }
+
+  AppUser _loadCachedUser(auth.User authUser) {
+    final raw = _preferences?.getString(
+      '${AppConstants.cachedUserKeyPrefix}${authUser.uid}',
+    );
+    if (raw != null && raw.isNotEmpty) {
+      try {
+        final data = jsonDecode(raw);
+        if (data is Map<String, dynamic>) {
+          final trialStartedAt = DateTime.tryParse(
+            data['trialStartedAt'] as String? ?? '',
+          )?.toLocal();
+          final premiumUntilRaw = data['premiumUntil'] as String?;
+          return AppUser(
+            id: data['id'] as String? ?? authUser.uid,
+            displayName: data['displayName'] as String? ?? '',
+            email: data['email'] as String? ?? (authUser.email ?? ''),
+            photoUrl: data['photoUrl'] as String?,
+            isPublic:
+                data['isPublic'] as bool? ?? AppConstants.defaultPublicPhotos,
+            trialStartedAt: trialStartedAt ?? DateTime.now(),
+            premiumUntil: premiumUntilRaw != null
+                ? DateTime.tryParse(premiumUntilRaw)?.toLocal()
+                : null,
+          );
+        }
+      } catch (_) {
+        // Fall back to basic auth user info when cached JSON is corrupted.
+      }
+    }
+
+    DateTime? creationTime;
+    try {
+      creationTime = authUser.metadata.creationTime;
+    } catch (_) {
+      // Some test mocks may not implement UserMetadata.
+    }
+    final fallbackName =
+        authUser.displayName ??
+        authUser.email?.split('@').first ??
+        AppConstants.appName;
+    return AppUser(
+      id: authUser.uid,
+      displayName: fallbackName,
+      email: authUser.email ?? '',
+      photoUrl: authUser.photoURL,
+      isPublic: AppConstants.defaultPublicPhotos,
+      trialStartedAt: creationTime ?? DateTime.now(),
+    );
   }
 
   Future<bool> buyPremium() async {

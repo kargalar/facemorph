@@ -69,12 +69,28 @@ class _SettingsScreenState extends State<SettingsScreen> {
               _SectionTitle(strings.privacy),
               const SizedBox(height: 10),
               SettingsTile(
+                icon: Icons.cloud_off_rounded,
+                title: strings.offlineMode,
+                subtitle: strings.offlineModeHint,
+                trailing: Switch(
+                  value: widget.viewModel.offlineMode,
+                  onChanged: widget.viewModel.busy
+                      ? null
+                      : widget.viewModel.setOfflineMode,
+                ),
+              ),
+              const SizedBox(height: 12),
+              SettingsTile(
                 icon: Icons.public_rounded,
                 title: strings.publicPhotos,
                 subtitle: strings.publicPhotosHint,
                 trailing: Switch(
-                  value: user?.isPublic ?? AppConstants.defaultPublicPhotos,
-                  onChanged: user == null ? null : widget.viewModel.setPublic,
+                  value:
+                      !widget.viewModel.offlineMode &&
+                      (user?.isPublic ?? AppConstants.defaultPublicPhotos),
+                  onChanged: user == null || widget.viewModel.offlineMode
+                      ? null
+                      : widget.viewModel.setPublic,
                 ),
               ),
               const SizedBox(height: 12),

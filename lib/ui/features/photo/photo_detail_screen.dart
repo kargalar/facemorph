@@ -27,7 +27,9 @@ class _PhotoDetailScreenState extends State<PhotoDetailScreen> {
   @override
   Widget build(BuildContext context) {
     final strings = AppStrings.of(context);
-    final isOwner = widget.photo.ownerId == widget.viewModel.user?.id;
+    final isOwner =
+        widget.photo.isOwned ||
+        widget.photo.ownerId == widget.viewModel.user?.id;
     return Scaffold(
       backgroundColor: Colors.black,
       appBar: AppBar(

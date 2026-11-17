@@ -356,6 +356,11 @@ class AppStrings {
     'Kapalıyken yeni ve eski karelerin akışta görünmez.',
     'When off, none of your frames appear in the feed.',
   );
+  String get offlineMode => t('Çevrimdışı mod', 'Offline mode');
+  String get offlineModeHint => t(
+    'Küresel akışı gizler, geçmiş kareleri cihaza indirir ve yeni kareleri yalnızca cihazda tutar. Buluttaki kopyalar korunur.',
+    'Hides the global feed, downloads past frames to this device, and keeps new frames on this device only. Cloud copies remain safe.',
+  );
   String get reminders => t('Günlük hatırlatıcı', 'Daily reminder');
   String reminderHint(String time) => t(
     'Her gün $time’de nazik bir hatırlatma',

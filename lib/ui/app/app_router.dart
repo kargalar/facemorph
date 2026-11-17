@@ -34,6 +34,9 @@ GoRouter createAppRouter({
     final onSignIn = state.matchedLocation == '/sign-in';
     if (!viewModel.isAuthenticated) return onSignIn ? null : '/sign-in';
     if (onSignIn) return '/today';
+    if (viewModel.offlineMode && state.matchedLocation == '/explore') {
+      return '/today';
+    }
     return null;
   },
   routes: [
@@ -42,8 +45,13 @@ GoRouter createAppRouter({
       builder: (context, state) => SignInScreen(viewModel: viewModel),
     ),
     StatefulShellRoute.indexedStack(
-      builder: (context, state, navigationShell) =>
-          AppShell(navigationShell: navigationShell),
+      builder: (context, state, navigationShell) => ListenableBuilder(
+        listenable: viewModel,
+        builder: (context, _) => AppShell(
+          navigationShell: navigationShell,
+          offlineMode: viewModel.offlineMode,
+        ),
+      ),
       branches: [
         StatefulShellBranch(
           routes: [
