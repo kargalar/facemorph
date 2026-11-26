@@ -25,9 +25,9 @@ abstract final class AppConstants {
   static const defaultPublicPhotos = false;
   static const faceOutputWidth = 1080;
   static const faceOutputHeight = 1350;
-  // The face should occupy roughly one third of the saved frame height. The
-  // crop is still limited by the source image, so this never creates empty
-  // pixels or stretches the photo.
+  static const faceOutputAspectRatio = faceOutputWidth / faceOutputHeight;
+  // Default vertical proportion of the face box and eye line inside the
+  // canonical 4:5 output canvas.
   static const faceTargetHeightRatio = 0.30;
   static const faceEyeHeightRatio = 0.38;
   static const faceRotationThreshold = 1.0;
@@ -45,19 +45,19 @@ abstract final class AppConstants {
   static const alignmentReadyScore = 80;
   static const alignmentReferenceMinimumScore = 80;
   static const alignmentTargetFaceCenterX = 0.5;
-  static const alignmentTargetFaceCenterY = 0.46;
-  // The first-frame guide should keep the face comfortably close to camera.
-  // The live guide should bring the face a little closer than the old target.
-  static const alignmentTargetFaceWidth = 0.50;
-  static const alignmentTargetFaceHeight = 0.60;
+  static const alignmentTargetFaceCenterY = 0.44;
+  // Canonical 4:5 target proportions matching human eye-to-mouth and face-box
+  // geometry while keeping the eye anchors locked at (0.42, 0.38) and (0.58, 0.38).
+  static const alignmentTargetFaceWidth = 0.44;
+  static const alignmentTargetFaceHeight = 0.40;
   static const alignmentTargetLeftEyeX = 0.42;
   static const alignmentTargetRightEyeX = 0.58;
   static const alignmentTargetEyeY = 0.38;
   static const alignmentTargetMouthLeftX = 0.44;
   static const alignmentTargetMouthRightX = 0.56;
-  static const alignmentTargetMouthY = 0.61;
+  static const alignmentTargetMouthY = 0.515;
   static const alignmentTargetMouthX = 0.5;
-  static const alignmentTargetMouthCenterY = 0.62;
+  static const alignmentTargetMouthCenterY = 0.52;
   static const alignmentTargetEyeDistance = 0.16;
   static const alignmentEyeScaleWeight = 2.0;
   static const alignmentFaceScaleWeight = 1.0;

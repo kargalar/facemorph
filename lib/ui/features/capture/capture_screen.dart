@@ -199,10 +199,12 @@ class _CaptureScreenState extends State<CaptureScreen>
         if (mounted) setState(() => _showFrontFlash = true);
         await Future<void>.delayed(AppConstants.frontFlashDuration);
       }
+      final isFrontCamera =
+          controller.description.lensDirection == CameraLensDirection.front;
       final picture = await controller.takePicture();
       alignedResult = await widget.alignmentService.alignWithMetadata(
         picture.path,
-        mirrorImage: true,
+        mirrorImage: isFrontCamera,
       );
       await _disposeCamera();
       if (mounted) {
@@ -258,8 +260,12 @@ class _CaptureScreenState extends State<CaptureScreen>
     if (result == null) return;
     final isFirstReference = !widget.alignmentService.hasCaptureReference;
     if (isFirstReference) {
-      final feedback = widget.alignmentService.feedbackFor(result.pose);
+      final feedback = widget.alignmentService.feedbackFor(
+        result.effectiveCapturePose,
+        compareFacialFeatures: false,
+      );
       if (feedback.score < AppConstants.alignmentReferenceMinimumScore ||
+          !result.effectiveCapturePose.hasLandmarks ||
           !result.pose.hasLandmarks) {
         setState(
           () => _error = AppStrings.of(context).alignmentReferenceRequired,
@@ -330,10 +336,13 @@ class _CaptureScreenState extends State<CaptureScreen>
     final isPreviewLandscape =
         previewOrientation == DeviceOrientation.landscapeLeft ||
         previewOrientation == DeviceOrientation.landscapeRight;
+    final hasCaptureReference = widget.alignmentService.hasCaptureReference;
     final displayedFeedback = hasPreview
         ? widget.alignmentService.feedbackFor(
-            _alignmentResult!.pose,
-            compareFacialFeatures: hasReference,
+            hasCaptureReference
+                ? _alignmentResult!.pose
+                : _alignmentResult!.effectiveCapturePose,
+            compareFacialFeatures: hasCaptureReference,
           )
         : feedback;
 
@@ -763,38 +772,53 @@ class _FaceGuidePainter extends CustomPainter {
 
     // Show the saved contours when available. Before the first reference is
     // saved, use an eye and lip shape instead of an abstract guide line.
-    final targetLeftEye = _point(target.leftEyeX, target.leftEyeY, size);
-    final targetRightEye = _point(target.rightEyeX, target.rightEyeY, size);
-    final targetMouthLeft = _point(target.mouthLeftX, target.mouthLeftY, size);
-    final targetMouthRight = _point(
-      target.mouthRightX,
-      target.mouthRightY,
+    final projectedTarget = size.width > 0 && size.height > 0
+        ? target.projectToAspectRatio(size.width / size.height)
+        : target;
+    final targetLeftEye = _point(
+      projectedTarget.leftEyeX,
+      projectedTarget.leftEyeY,
       size,
     );
-    if (target.leftEyeContour.length > 1) {
-      _drawContour(canvas, target.leftEyeContour, size, targetPaint);
+    final targetRightEye = _point(
+      projectedTarget.rightEyeX,
+      projectedTarget.rightEyeY,
+      size,
+    );
+    final targetMouthLeft = _point(
+      projectedTarget.mouthLeftX,
+      projectedTarget.mouthLeftY,
+      size,
+    );
+    final targetMouthRight = _point(
+      projectedTarget.mouthRightX,
+      projectedTarget.mouthRightY,
+      size,
+    );
+    if (projectedTarget.leftEyeContour.length > 1) {
+      _drawContour(canvas, projectedTarget.leftEyeContour, size, targetPaint);
     } else {
       _drawGenericEye(
         canvas,
         targetLeftEye,
-        target.faceWidth * size.width,
+        projectedTarget.faceWidth * size.width,
         targetPaint,
       );
     }
-    if (target.rightEyeContour.length > 1) {
-      _drawContour(canvas, target.rightEyeContour, size, targetPaint);
+    if (projectedTarget.rightEyeContour.length > 1) {
+      _drawContour(canvas, projectedTarget.rightEyeContour, size, targetPaint);
     } else {
       _drawGenericEye(
         canvas,
         targetRightEye,
-        target.faceWidth * size.width,
+        projectedTarget.faceWidth * size.width,
         targetPaint,
       );
     }
-    if (target.upperLipContour.length > 1 ||
-        target.lowerLipContour.length > 1) {
-      _drawContour(canvas, target.upperLipContour, size, targetPaint);
-      _drawContour(canvas, target.lowerLipContour, size, targetPaint);
+    if (projectedTarget.upperLipContour.length > 1 ||
+        projectedTarget.lowerLipContour.length > 1) {
+      _drawContour(canvas, projectedTarget.upperLipContour, size, targetPaint);
+      _drawContour(canvas, projectedTarget.lowerLipContour, size, targetPaint);
     } else {
       _drawGenericMouth(canvas, targetMouthLeft, targetMouthRight, targetPaint);
     }
