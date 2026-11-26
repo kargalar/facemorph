@@ -39,7 +39,11 @@ void main() {
 
   tearDown(() async {
     if (await tempDir.exists()) {
-      await tempDir.delete(recursive: true);
+      try {
+        await tempDir.delete(recursive: true);
+      } catch (_) {
+        // Ignore transient Windows file locks during test teardown.
+      }
     }
   });
 
@@ -406,8 +410,10 @@ void main() {
         ],
       );
       final viewModel = AppViewModel(repository, null, cache, preferences);
-      await viewModel.initialize();
-      await viewModel.ensureOwnPhotosLocal();
+      await tester.runAsync(() async {
+        await viewModel.initialize();
+        await viewModel.ensureOwnPhotosLocal();
+      });
 
       final alignment = _FakeFaceAlignmentService(
         tempDir: tempDir,
@@ -436,13 +442,28 @@ void main() {
       await tester.pumpAndSettle();
 
       final tileFinder = find.text('Realign all past photos');
+      await tester.scrollUntilVisible(
+        tileFinder,
+        250,
+        scrollable: find.byType(Scrollable).first,
+      );
       expect(tileFinder, findsOneWidget);
-      await tester.ensureVisible(tileFinder);
       await tester.tap(tileFinder);
       await tester.pumpAndSettle();
 
       expect(find.text('Realign all'), findsOneWidget);
       await tester.tap(find.text('Realign all'));
+      await tester.pump();
+      for (
+        var attempt = 0;
+        attempt < 100 && find.byType(SnackBar).evaluate().isEmpty;
+        attempt++
+      ) {
+        await tester.runAsync(
+          () => Future<void>.delayed(const Duration(milliseconds: 20)),
+        );
+        await tester.pump(const Duration(milliseconds: 50));
+      }
       await tester.pumpAndSettle();
 
       expect(find.text('1 photos were realigned.'), findsOneWidget);

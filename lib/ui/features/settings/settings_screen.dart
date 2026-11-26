@@ -432,6 +432,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
       total: totalCount,
     ));
     var cancelRequested = false;
+    var shouldDismissImmediately = false;
     BuildContext? dialogContext;
     var dialogOpen = true;
 
@@ -440,6 +441,13 @@ class _SettingsScreenState extends State<SettingsScreen> {
       barrierDismissible: false,
       builder: (ctx) {
         dialogContext = ctx;
+        if (shouldDismissImmediately) {
+          WidgetsBinding.instance.addPostFrameCallback((_) {
+            if (dialogOpen && ctx.mounted) {
+              Navigator.of(ctx).pop();
+            }
+          });
+        }
         return PopScope(
           canPop: false,
           child: StatefulBuilder(
@@ -488,11 +496,10 @@ class _SettingsScreenState extends State<SettingsScreen> {
     ).whenComplete(() => dialogOpen = false);
 
     Future<void> closeProgressDialog() async {
-      if (dialogOpen && dialogContext == null) {
-        await Future<void>.delayed(Duration.zero);
-      }
-      if (dialogOpen && dialogContext != null && dialogContext!.mounted) {
-        Navigator.of(dialogContext!).pop();
+      shouldDismissImmediately = true;
+      final ctx = dialogContext;
+      if (dialogOpen && ctx != null && ctx.mounted) {
+        Navigator.of(ctx).pop();
       }
       await dialogFuture;
     }
