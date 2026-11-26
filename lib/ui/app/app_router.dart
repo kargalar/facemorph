@@ -85,6 +85,7 @@ GoRouter createAppRouter({
         viewModel: viewModel,
         themeService: themeService,
         notificationService: notificationService,
+        alignmentService: alignmentService,
       ),
     ),
     GoRoute(

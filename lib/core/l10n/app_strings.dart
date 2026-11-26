@@ -235,6 +235,43 @@ class AppStrings {
     'Algoritma kaydedildi ve tüm fotoğraflar yeniden hizalandı.',
     'Algorithm saved and all photos were realigned.',
   );
+  String get realignAllPhotos =>
+      t('Tüm geçmiş fotoğrafları yeniden ortala', 'Realign all past photos');
+  String get realignAllPhotosHint => t(
+    'Geçmiş kareleri yeni göz sabitli sistemle en baştan ortalar ve referansı günceller.',
+    'Re-center past frames from scratch with eye-locked alignment and update your reference.',
+  );
+  String get realignAllPhotosWarning => t(
+    'Tüm geçmiş fotoğrafların yeni göz sabitli hizalama ile en baştan ortalanacak ve yüz referansın güncellenecek. Net yüz bulunamayan kareler olduğu gibi korunur.',
+    'All past photos will be re-centered from scratch with eye-locked alignment and your face reference will be updated. Photos without a detectable face will remain unchanged.',
+  );
+  String get realignAllPhotosAction => t('Yeniden ortala', 'Realign all');
+  String realignAllPhotosSummary(
+    int realigned,
+    int total,
+    int skippedNoFace,
+    int failed,
+  ) {
+    if (skippedNoFace == 0 && failed == 0) {
+      return t(
+        '$realigned fotoğraf yeniden ortalandı.',
+        '$realigned photos were realigned.',
+      );
+    }
+    return t(
+      '$realigned/$total fotoğraf yeniden ortalandı ($skippedNoFace yüz bulunamadı, $failed hata).',
+      '$realigned of $total photos realigned ($skippedNoFace no face found, $failed failed).',
+    );
+  }
+
+  String realignAllPhotosCancelled(int realigned, int total) => t(
+    'İşlem durduruldu ($realigned/$total fotoğraf yeniden ortalandı).',
+    'Realignment stopped ($realigned of $total photos realigned).',
+  );
+  String get realignAllPhotosFailed => t(
+    'Fotoğraflar yeniden ortalanamadı. Tekrar dene.',
+    'Could not realign photos. Try again.',
+  );
   String get importExternalPhotos =>
       t('Birden fazla fotoğraf seç', 'Choose multiple photos');
   String get importPhotoFolder =>

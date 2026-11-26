@@ -4,11 +4,13 @@ import 'dart:io';
 
 import 'package:firebase_auth/firebase_auth.dart' as auth;
 import 'package:flutter/foundation.dart';
+import 'package:flutter/painting.dart';
 import 'package:in_app_purchase/in_app_purchase.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../config/app_constants.dart';
 import '../../data/repositories/app_repository.dart';
+import '../../data/services/face_alignment_service.dart';
 import '../../data/services/photo_cache_service.dart';
 import '../../data/services/photo_transfer_service.dart';
 import '../../data/services/notification_service.dart';
@@ -17,6 +19,22 @@ import '../../domain/models/app_user.dart';
 import '../../domain/models/capture_entitlement.dart';
 import '../../domain/models/daily_photo.dart';
 import '../../domain/models/public_user.dart';
+
+class RealignPhotosResult {
+  const RealignPhotosResult({
+    required this.total,
+    required this.realigned,
+    required this.skippedNoFace,
+    required this.failed,
+    this.cancelled = false,
+  });
+
+  final int total;
+  final int realigned;
+  final int skippedNoFace;
+  final int failed;
+  final bool cancelled;
+}
 
 class AppViewModel extends ChangeNotifier {
   AppViewModel(
@@ -282,6 +300,106 @@ class AppViewModel extends ChangeNotifier {
     _photos = const [];
     notifyListeners();
   });
+
+  Future<RealignPhotosResult> realignAllPhotos(
+    FaceAlignmentService alignmentService, {
+    void Function(int completed, int total)? onProgress,
+    bool Function()? isCancelled,
+  }) async {
+    if (_busy || _photos.isEmpty || _repository.currentAuthUser == null) {
+      return const RealignPhotosResult(
+        total: 0,
+        realigned: 0,
+        skippedNoFace: 0,
+        failed: 0,
+      );
+    }
+    _busy = true;
+    _error = null;
+    notifyListeners();
+    try {
+      final ordered = [..._photos]
+        ..sort((a, b) => a.capturedAt.compareTo(b.capturedAt));
+      await alignmentService.saveAlignmentAlgorithm(
+        FaceAlignmentAlgorithm.eyeAnchor,
+      );
+      var completed = 0;
+      var realigned = 0;
+      var skippedNoFace = 0;
+      var failed = 0;
+      var cancelled = false;
+      FacePose? latestCanonicalPose;
+
+      for (final photo in ordered) {
+        if (isCancelled?.call() == true) {
+          cancelled = true;
+          break;
+        }
+        File? tempAlignedFile;
+        try {
+          final localSource = await _photoCache.ensureLocal(photo);
+          final result = await alignmentService.alignWithMetadata(
+            localSource.path,
+            mirrorImage: false,
+            algorithm: FaceAlignmentAlgorithm.eyeAnchor,
+            referenceOverride: const FaceReference.generic(),
+          );
+          tempAlignedFile = result.file;
+          if (!offlineMode) {
+            await _repository.savePhoto(result.file, photo.capturedAt);
+          }
+          final updated = await _photoCache.replaceOwnPhoto(
+            existing: photo,
+            source: result.file,
+          );
+          final localPath = updated.localPath;
+          if (localPath != null) {
+            await _evictFileImage(localPath);
+          }
+          _upsertLocalPhoto(updated);
+          realigned++;
+          if (result.pose.hasLandmarks) {
+            latestCanonicalPose = result.pose;
+          }
+        } on FaceNotFoundException {
+          skippedNoFace++;
+        } catch (_) {
+          failed++;
+        } finally {
+          try {
+            if (tempAlignedFile != null && await tempAlignedFile.exists()) {
+              await tempAlignedFile.delete();
+            }
+          } catch (_) {}
+          completed++;
+          onProgress?.call(completed, ordered.length);
+        }
+      }
+
+      if (latestCanonicalPose != null) {
+        await alignmentService.saveReference(latestCanonicalPose);
+      }
+
+      return RealignPhotosResult(
+        total: ordered.length,
+        realigned: realigned,
+        skippedNoFace: skippedNoFace,
+        failed: failed,
+        cancelled: cancelled,
+      );
+    } finally {
+      _busy = false;
+      notifyListeners();
+    }
+  }
+
+  Future<void> _evictFileImage(String path) async {
+    try {
+      await FileImage(File(path)).evict();
+    } catch (_) {
+      // Headless unit tests without a Flutter binding have no image cache.
+    }
+  }
 
   Future<void> setOfflineMode(bool enabled) async {
     if (offlineMode == enabled) return;

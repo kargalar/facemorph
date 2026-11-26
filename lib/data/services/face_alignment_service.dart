@@ -480,12 +480,14 @@ class FaceAlignmentService {
     String sourcePath, {
     bool mirrorImage = false,
     FaceAlignmentAlgorithm? algorithm,
+    FaceReference? referenceOverride,
   }) async {
     final face = await _detectPhotoFace(sourcePath);
     final rawFace = _RawFaceData.fromFace(face);
     if (!rawFace.hasEyeLandmarks) throw FaceNotFoundException();
     final bytes = await File(sourcePath).readAsBytes();
-    final alignmentReference = reference ?? const FaceReference.generic();
+    final alignmentReference =
+        referenceOverride ?? reference ?? const FaceReference.generic();
     final effectiveAlgorithm = algorithm ?? alignmentAlgorithm;
     // Decode, orient, warp, and compute both pre-alignment and post-alignment
     // poses in a single background isolate pass to avoid double-decoding.

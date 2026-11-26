@@ -263,6 +263,51 @@ class PhotoCacheService {
     return photo;
   }
 
+  Future<DailyPhoto> replaceOwnPhoto({
+    required DailyPhoto existing,
+    required File source,
+  }) async {
+    final target = await _targetFile(existing.ownerId, existing.id);
+    if (source.absolute.path != target.absolute.path) {
+      final temp = File('${target.path}.realign');
+      try {
+        await source.copy(temp.path);
+        if (await target.exists()) await target.delete();
+        await temp.rename(target.path);
+      } catch (_) {
+        if (await temp.exists()) await temp.delete();
+        rethrow;
+      }
+    }
+    await File(
+      '${target.path}.source',
+    ).writeAsString(_localUploadMarker, flush: true);
+    final updated = DailyPhoto(
+      id: existing.id,
+      ownerId: existing.ownerId,
+      ownerName: existing.ownerName,
+      ownerAvatarUrl: existing.ownerAvatarUrl,
+      imageUrl: target.path,
+      storagePath: existing.storagePath,
+      capturedAt: existing.capturedAt,
+      isPublic: existing.isPublic,
+      likeCount: existing.likeCount,
+      isLiked: existing.isLiked,
+      localPath: target.path,
+      isOwned: true,
+    );
+    await _withManifestLock(existing.ownerId, () async {
+      final existingManifest = await _readManifest(existing.ownerId);
+      final nextManifest = [
+        updated,
+        for (final entry in existingManifest)
+          if (entry.id != updated.id) entry,
+      ]..sort((a, b) => b.capturedAt.compareTo(a.capturedAt));
+      await _writeManifest(existing.ownerId, nextManifest);
+    });
+    return updated;
+  }
+
   Future<void> deleteLocal(DailyPhoto photo) async {
     final target = await _targetFile(photo.ownerId, photo.id, create: false);
     for (final file in [

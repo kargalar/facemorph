@@ -6,6 +6,7 @@ import 'package:in_app_purchase/in_app_purchase.dart';
 import '../../../config/app_constants.dart';
 import '../../../core/l10n/app_strings.dart';
 import '../../../core/utils/external_links.dart';
+import '../../../data/services/face_alignment_service.dart';
 import '../../../data/services/notification_service.dart';
 import '../../../data/services/theme_service.dart';
 import '../../app/app_view_model.dart';
@@ -18,12 +19,14 @@ class SettingsScreen extends StatefulWidget {
     required this.viewModel,
     required this.themeService,
     required this.notificationService,
+    this.alignmentService,
     super.key,
   });
 
   final AppViewModel viewModel;
   final ThemeService themeService;
   final NotificationService notificationService;
+  final FaceAlignmentService? alignmentService;
 
   @override
   State<SettingsScreen> createState() => _SettingsScreenState();
@@ -120,6 +123,25 @@ class _SettingsScreenState extends State<SettingsScreen> {
                     ),
                     onTap: () => context.push('/transfer'),
                   ),
+                  if (widget.alignmentService != null) ...[
+                    const SizedBox(height: 10),
+                    SettingsTile(
+                      icon: Icons.center_focus_strong_rounded,
+                      title: strings.realignAllPhotos,
+                      subtitle: strings.realignAllPhotosHint,
+                      trailing: Icon(
+                        Icons.refresh_rounded,
+                        color: widget.viewModel.photos.isEmpty
+                            ? colors.textMuted
+                            : colors.accent,
+                      ),
+                      onTap:
+                          widget.viewModel.busy ||
+                              widget.viewModel.photos.isEmpty
+                          ? null
+                          : _confirmRealignAllPhotos,
+                    ),
+                  ],
                   const SizedBox(height: 10),
                   SettingsTile(
                     icon: Icons.delete_sweep_rounded,
@@ -374,6 +396,137 @@ class _SettingsScreenState extends State<SettingsScreen> {
           context,
         ).showSnackBar(SnackBar(content: Text(strings.deleteAllPhotosFailed)));
       }
+    }
+  }
+
+  Future<void> _confirmRealignAllPhotos() async {
+    final alignmentService = widget.alignmentService;
+    if (alignmentService == null ||
+        widget.viewModel.busy ||
+        widget.viewModel.photos.isEmpty) {
+      return;
+    }
+    final strings = AppStrings.of(context);
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: Text(strings.realignAllPhotos),
+        content: Text(strings.realignAllPhotosWarning),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(context).pop(false),
+            child: Text(strings.cancel),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.of(context).pop(true),
+            child: Text(strings.realignAllPhotosAction),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true || !mounted) return;
+
+    final totalCount = widget.viewModel.photos.length;
+    final progress = ValueNotifier<({int completed, int total})>((
+      completed: 0,
+      total: totalCount,
+    ));
+    var cancelRequested = false;
+    BuildContext? dialogContext;
+    var dialogOpen = true;
+
+    final dialogFuture = showDialog<void>(
+      context: context,
+      barrierDismissible: false,
+      builder: (ctx) {
+        dialogContext = ctx;
+        return PopScope(
+          canPop: false,
+          child: StatefulBuilder(
+            builder: (ctx, setDialogState) => AlertDialog(
+              title: Text(strings.realigningAllPhotos),
+              content: ValueListenableBuilder<({int completed, int total})>(
+                valueListenable: progress,
+                builder: (context, value, _) {
+                  final fraction = value.total > 0
+                      ? (value.completed / value.total).clamp(0.0, 1.0)
+                      : null;
+                  return Column(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      ClipRRect(
+                        borderRadius: BorderRadius.circular(999),
+                        child: LinearProgressIndicator(
+                          minHeight: 6,
+                          value: fraction,
+                        ),
+                      ),
+                      const SizedBox(height: 12),
+                      Text(
+                        strings.realigningPhotosProgress(
+                          value.completed,
+                          value.total,
+                        ),
+                      ),
+                    ],
+                  );
+                },
+              ),
+              actions: [
+                TextButton(
+                  onPressed: cancelRequested
+                      ? null
+                      : () => setDialogState(() => cancelRequested = true),
+                  child: Text(strings.cancel),
+                ),
+              ],
+            ),
+          ),
+        );
+      },
+    ).whenComplete(() => dialogOpen = false);
+
+    Future<void> closeProgressDialog() async {
+      if (dialogOpen && dialogContext == null) {
+        await Future<void>.delayed(Duration.zero);
+      }
+      if (dialogOpen && dialogContext != null && dialogContext!.mounted) {
+        Navigator.of(dialogContext!).pop();
+      }
+      await dialogFuture;
+    }
+
+    try {
+      final result = await widget.viewModel.realignAllPhotos(
+        alignmentService,
+        onProgress: (completed, total) {
+          progress.value = (completed: completed, total: total);
+        },
+        isCancelled: () => cancelRequested,
+      );
+      await closeProgressDialog();
+      if (!mounted) return;
+      final message = result.cancelled
+          ? strings.realignAllPhotosCancelled(result.realigned, result.total)
+          : strings.realignAllPhotosSummary(
+              result.realigned,
+              result.total,
+              result.skippedNoFace,
+              result.failed,
+            );
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(SnackBar(content: Text(message)));
+    } catch (_) {
+      await closeProgressDialog();
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text(strings.realignAllPhotosFailed)),
+        );
+      }
+    } finally {
+      progress.dispose();
     }
   }
 
