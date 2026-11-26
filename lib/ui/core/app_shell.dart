@@ -3,6 +3,7 @@ import 'package:go_router/go_router.dart';
 
 import '../../config/app_constants.dart';
 import '../../core/l10n/app_strings.dart';
+import 'studio_widgets.dart';
 
 class AppShell extends StatelessWidget {
   const AppShell({
@@ -17,6 +18,7 @@ class AppShell extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final strings = AppStrings.of(context);
+    final colors = AppColors.of(context);
     final destinations = [
       if (!offlineMode)
         NavigationDestination(
@@ -46,33 +48,58 @@ class AppShell extends StatelessWidget {
           return Scaffold(
             body: Row(
               children: [
-                SafeArea(
-                  child: NavigationRail(
-                    selectedIndex: selectedIndex,
-                    onDestinationSelected: _goBranch,
-                    labelType: NavigationRailLabelType.all,
-                    leading: Padding(
-                      padding: const EdgeInsets.only(bottom: 22),
-                      child: Text(
-                        strings.appName,
-                        style: Theme.of(context).textTheme.titleLarge?.copyWith(
-                          fontWeight: FontWeight.w800,
-                          letterSpacing: -0.8,
+                ColoredBox(
+                  color: colors.surface,
+                  child: SafeArea(
+                    child: NavigationRail(
+                      backgroundColor: colors.surface,
+                      selectedIndex: selectedIndex,
+                      onDestinationSelected: _goBranch,
+                      labelType: NavigationRailLabelType.all,
+                      leading: Padding(
+                        padding: const EdgeInsets.only(top: 8, bottom: 22),
+                        child: Column(
+                          children: [
+                            Container(
+                              width: 38,
+                              height: 38,
+                              decoration: BoxDecoration(
+                                borderRadius: BorderRadius.circular(12),
+                                border: Border.all(color: colors.borderStrong),
+                              ),
+                              child: ClipRRect(
+                                borderRadius: BorderRadius.circular(11),
+                                child: Image.asset(
+                                  'assets/branding/oneframe_icon.png',
+                                  fit: BoxFit.cover,
+                                ),
+                              ),
+                            ),
+                            const SizedBox(height: 8),
+                            Text(
+                              strings.appName,
+                              style: Theme.of(context).textTheme.labelLarge
+                                  ?.copyWith(
+                                    fontWeight: FontWeight.w800,
+                                    letterSpacing: -0.4,
+                                  ),
+                            ),
+                          ],
                         ),
                       ),
+                      destinations: destinations
+                          .map(
+                            (item) => NavigationRailDestination(
+                              icon: item.icon,
+                              selectedIcon: item.selectedIcon,
+                              label: Text(item.label),
+                            ),
+                          )
+                          .toList(),
                     ),
-                    destinations: destinations
-                        .map(
-                          (item) => NavigationRailDestination(
-                            icon: item.icon,
-                            selectedIcon: item.selectedIcon,
-                            label: Text(item.label),
-                          ),
-                        )
-                        .toList(),
                   ),
                 ),
-                const VerticalDivider(width: 1),
+                VerticalDivider(width: 1, color: colors.border),
                 Expanded(child: navigationShell),
               ],
             ),
@@ -80,10 +107,15 @@ class AppShell extends StatelessWidget {
         }
         return Scaffold(
           body: navigationShell,
-          bottomNavigationBar: NavigationBar(
-            selectedIndex: selectedIndex,
-            onDestinationSelected: _goBranch,
-            destinations: destinations,
+          bottomNavigationBar: DecoratedBox(
+            decoration: BoxDecoration(
+              border: Border(top: BorderSide(color: colors.border)),
+            ),
+            child: NavigationBar(
+              selectedIndex: selectedIndex,
+              onDestinationSelected: _goBranch,
+              destinations: destinations,
+            ),
           ),
         );
       },

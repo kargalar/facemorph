@@ -216,6 +216,15 @@ class AppStrings {
     'Video oluşturuldu fakat İndirilenler klasörüne kaydedilemedi.',
     'Video was created but could not be saved to Downloads.',
   );
+  String get shareVideo => t('Videoyu paylaş', 'Share video');
+  String get shareFailed => t('Video paylaşılamadı.', 'Could not share video.');
+  String get replayVideo => t('Baştan oynat', 'Replay');
+  String get loopVideo => t('Döngü', 'Loop');
+  String get playbackSpeed => t('Oynatma hızı', 'Playback speed');
+  String get previousFrame => t('Önceki kare', 'Previous frame');
+  String get nextFrame => t('Sonraki kare', 'Next frame');
+  String get speedPresets => t('Hızlı seçim', 'Quick presets');
+  String get videoReady => t('Video hazır', 'Video ready');
   String get realigningAllPhotos =>
       t('Tüm fotoğraflar yeniden hizalanıyor…', 'Realigning all photos…');
   String realigningPhotosProgress(int current, int total) => t(

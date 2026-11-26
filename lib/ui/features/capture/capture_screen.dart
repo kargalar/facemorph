@@ -11,6 +11,7 @@ import '../../../config/app_constants.dart';
 import '../../../core/l10n/app_strings.dart';
 import '../../../data/services/face_alignment_service.dart';
 import '../../app/app_view_model.dart';
+import '../../core/studio_widgets.dart';
 
 class CaptureScreen extends StatefulWidget {
   const CaptureScreen({
@@ -336,82 +337,103 @@ class _CaptureScreenState extends State<CaptureScreen>
           )
         : feedback;
 
-    return Scaffold(
-      backgroundColor: Colors.black,
-      body: SafeArea(
-        child: Stack(
-          fit: StackFit.expand,
-          children: [
-            hasPreview
-                ? Center(
-                    child: ClipRRect(
-                      borderRadius: BorderRadius.circular(
-                        AppConstants.photoBorderRadius,
-                      ),
-                      clipBehavior: Clip.antiAlias,
-                      child: AspectRatio(
-                        aspectRatio:
-                            AppConstants.faceOutputWidth /
-                            AppConstants.faceOutputHeight,
-                        child: Image.file(
-                          _alignmentResult!.file,
-                          fit: BoxFit.contain,
+    return AnnotatedRegion<SystemUiOverlayStyle>(
+      value: SystemUiOverlayStyle.light,
+      child: Scaffold(
+        backgroundColor: const Color(0xFF07080B),
+        body: SafeArea(
+          child: Stack(
+            fit: StackFit.expand,
+            children: [
+              hasPreview
+                  ? Center(
+                      child: Container(
+                        decoration: BoxDecoration(
+                          borderRadius: BorderRadius.circular(
+                            AppConstants.photoBorderRadius + 2,
+                          ),
+                          border: Border.all(
+                            color: Colors.white.withValues(alpha: 0.16),
+                            width: 1.5,
+                          ),
                         ),
-                      ),
-                    ),
-                  )
-                : (controller?.value.isInitialized ?? false)
-                ? Center(
-                    child: ClipRRect(
-                      borderRadius: BorderRadius.circular(
-                        AppConstants.cameraPreviewBorderRadius,
-                      ),
-                      clipBehavior: Clip.antiAlias,
-                      child: AspectRatio(
-                        // CameraPreview uses the inverse aspect ratio in
-                        // portrait mode. Match its own calculation before
-                        // giving it tight constraints; otherwise StackFit
-                        // expands the texture and stretches the image.
-                        aspectRatio: isPreviewLandscape
-                            ? controller!.value.aspectRatio
-                            : 1 / controller!.value.aspectRatio,
-                        child: Stack(
-                          fit: StackFit.expand,
-                          children: [
-                            // The camera plugin already mirrors front-camera
-                            // previews, matching the guide's pose coordinates.
-                            CameraPreview(controller),
-                            _FaceGuide(
-                              pose: _livePose,
-                              target: target,
-                              showFacialFeatures: showFacialFeatures,
-                              accentColor: feedback.isReady
-                                  ? Colors.greenAccent
-                                  : Theme.of(context).colorScheme.primary,
+                        child: ClipRRect(
+                          borderRadius: BorderRadius.circular(
+                            AppConstants.photoBorderRadius,
+                          ),
+                          clipBehavior: Clip.antiAlias,
+                          child: AspectRatio(
+                            aspectRatio:
+                                AppConstants.faceOutputWidth /
+                                AppConstants.faceOutputHeight,
+                            child: Image.file(
+                              _alignmentResult!.file,
+                              fit: BoxFit.contain,
                             ),
-                          ],
+                          ),
                         ),
                       ),
+                    )
+                  : (controller?.value.isInitialized ?? false)
+                  ? Center(
+                      child: Container(
+                        decoration: BoxDecoration(
+                          borderRadius: BorderRadius.circular(
+                            AppConstants.cameraPreviewBorderRadius + 2,
+                          ),
+                          border: Border.all(
+                            color: Colors.white.withValues(alpha: 0.14),
+                            width: 1.5,
+                          ),
+                        ),
+                        child: ClipRRect(
+                          borderRadius: BorderRadius.circular(
+                            AppConstants.cameraPreviewBorderRadius,
+                          ),
+                          clipBehavior: Clip.antiAlias,
+                          child: AspectRatio(
+                            // CameraPreview uses the inverse aspect ratio in
+                            // portrait mode. Match its own calculation before
+                            // giving it tight constraints; otherwise StackFit
+                            // expands the texture and stretches the image.
+                            aspectRatio: isPreviewLandscape
+                                ? controller!.value.aspectRatio
+                                : 1 / controller!.value.aspectRatio,
+                            child: Stack(
+                              fit: StackFit.expand,
+                              children: [
+                                // The camera plugin already mirrors front-camera
+                                // previews, matching the guide's pose coordinates.
+                                CameraPreview(controller),
+                                _FaceGuide(
+                                  pose: _livePose,
+                                  target: target,
+                                  showFacialFeatures: showFacialFeatures,
+                                  accentColor: feedback.isReady
+                                      ? Colors.greenAccent
+                                      : Theme.of(context).colorScheme.primary,
+                                ),
+                              ],
+                            ),
+                          ),
+                        ),
+                      ),
+                    )
+                  : Center(
+                      child: Text(
+                        _error ?? strings.cameraInitializing,
+                        style: const TextStyle(color: Colors.white70),
+                      ),
                     ),
-                  )
-                : Center(
-                    child: Text(
-                      _error ?? strings.cameraInitializing,
-                      style: const TextStyle(color: Colors.white70),
-                    ),
-                  ),
-            Positioned(
-              left: 16,
-              top: 10,
-              child: IconButton.filledTonal(
-                onPressed: context.pop,
-                style: IconButton.styleFrom(
-                  backgroundColor: Colors.black45,
-                  foregroundColor: Colors.white,
+              Positioned(
+                left: 16,
+                top: 10,
+                child: AppGlassIconButton(
+                  icon: Icons.close_rounded,
+                  forceDark: true,
+                  onPressed: context.pop,
                 ),
-                icon: const Icon(Icons.close_rounded),
               ),
-            ),
             if (!hasPreview)
               Positioned(
                 right: 16,
@@ -485,16 +507,28 @@ class _CaptureScreenState extends State<CaptureScreen>
                     GestureDetector(
                       onTap: _capture,
                       child: Container(
-                        width: 68,
-                        height: 68,
+                        width: 78,
+                        height: 78,
+                        padding: const EdgeInsets.all(5),
                         decoration: BoxDecoration(
-                          color: Colors.white,
-                          borderRadius: BorderRadius.circular(20),
+                          borderRadius: BorderRadius.circular(25),
+                          border: Border.all(
+                            color: feedback.isReady
+                                ? Colors.greenAccent
+                                : Colors.white.withValues(alpha: 0.85),
+                            width: 2.5,
+                          ),
                         ),
-                        child: const Icon(
-                          Icons.camera_alt_rounded,
-                          color: Colors.black,
-                          size: 28,
+                        child: Container(
+                          decoration: BoxDecoration(
+                            color: Colors.white,
+                            borderRadius: BorderRadius.circular(18),
+                          ),
+                          child: const Icon(
+                            Icons.camera_alt_rounded,
+                            color: Color(0xFF07080B),
+                            size: 28,
+                          ),
                         ),
                       ),
                     ),
@@ -502,16 +536,29 @@ class _CaptureScreenState extends State<CaptureScreen>
                     Row(
                       children: [
                         Expanded(
-                          child: FilledButton.tonal(
+                          child: OutlinedButton(
+                            style: OutlinedButton.styleFrom(
+                              minimumSize: const Size.fromHeight(54),
+                              foregroundColor: Colors.white,
+                              backgroundColor: Colors.white.withValues(
+                                alpha: 0.08,
+                              ),
+                              side: BorderSide(
+                                color: Colors.white.withValues(alpha: 0.2),
+                              ),
+                              shape: RoundedRectangleBorder(
+                                borderRadius: BorderRadius.circular(18),
+                              ),
+                            ),
                             onPressed: _processing ? null : _retry,
                             child: Text(strings.retry),
                           ),
                         ),
                         const SizedBox(width: 12),
                         Expanded(
-                          child: FilledButton(
+                          child: AppGradientButton(
+                            label: strings.save,
                             onPressed: widget.viewModel.busy ? null : _save,
-                            child: Text(strings.save),
                           ),
                         ),
                       ],
@@ -521,7 +568,7 @@ class _CaptureScreenState extends State<CaptureScreen>
             ),
             if (_processing)
               const ColoredBox(
-                color: Colors.black45,
+                color: Colors.black54,
                 child: Center(
                   child: CircularProgressIndicator(color: Colors.white),
                 ),
@@ -530,6 +577,7 @@ class _CaptureScreenState extends State<CaptureScreen>
           ],
         ),
       ),
+    ),
     );
   }
 }
@@ -551,18 +599,18 @@ class _AlignmentStatus extends StatelessWidget {
   Widget build(BuildContext context) {
     final color = ready ? Colors.greenAccent : Colors.white;
     return Container(
-      width: 166,
-      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 7),
+      width: 170,
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
       decoration: BoxDecoration(
-        color: Colors.black.withValues(alpha: 0.58),
-        borderRadius: BorderRadius.circular(14),
-        border: Border.all(color: color.withValues(alpha: 0.35)),
+        color: Colors.black.withValues(alpha: 0.62),
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: color.withValues(alpha: 0.38)),
       ),
       child: Row(
         children: [
           SizedBox(
-            width: 32,
-            height: 32,
+            width: 34,
+            height: 34,
             child: Stack(
               alignment: Alignment.center,
               children: [
@@ -576,16 +624,17 @@ class _AlignmentStatus extends StatelessWidget {
                   '%$score',
                   style: TextStyle(
                     color: color,
-                    fontSize: 9,
+                    fontSize: 9.5,
                     fontWeight: FontWeight.w800,
+                    fontFeatures: const [FontFeature.tabularFigures()],
                   ),
                 ),
               ],
             ),
           ),
-          const SizedBox(width: 7),
+          const SizedBox(width: 8),
           SizedBox(
-            width: 116,
+            width: 114,
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               mainAxisSize: MainAxisSize.min,
@@ -629,23 +678,35 @@ class _CameraActionButton extends StatelessWidget {
   final VoidCallback? onPressed;
 
   @override
-  Widget build(BuildContext context) => Semantics(
-    button: true,
-    label: label,
-    toggled: active,
-    child: IconButton(
-      tooltip: label,
-      onPressed: onPressed,
-      icon: Icon(icon, size: 25),
-      style: IconButton.styleFrom(
-        minimumSize: const Size(52, 52),
-        backgroundColor: Colors.black.withValues(alpha: active ? 0.68 : 0.38),
-        foregroundColor: active ? Colors.white : Colors.white38,
-        disabledForegroundColor: Colors.white24,
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+  Widget build(BuildContext context) {
+    final accent = Theme.of(context).colorScheme.primary;
+    return Semantics(
+      button: true,
+      label: label,
+      toggled: active,
+      child: IconButton(
+        tooltip: label,
+        onPressed: onPressed,
+        icon: Icon(icon, size: 24),
+        style: IconButton.styleFrom(
+          minimumSize: const Size(52, 52),
+          backgroundColor: active
+              ? accent.withValues(alpha: 0.24)
+              : Colors.black.withValues(alpha: 0.54),
+          foregroundColor: active ? Colors.white : Colors.white54,
+          disabledForegroundColor: Colors.white24,
+          side: BorderSide(
+            color: active
+                ? accent.withValues(alpha: 0.6)
+                : Colors.white.withValues(alpha: 0.16),
+          ),
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(16),
+          ),
+        ),
       ),
-    ),
-  );
+    );
+  }
 }
 
 class _FaceGuide extends StatelessWidget {

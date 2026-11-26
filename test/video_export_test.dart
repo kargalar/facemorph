@@ -9,6 +9,7 @@ import 'package:phototimelapse/data/services/video_export_service.dart';
 import 'package:phototimelapse/domain/models/daily_photo.dart';
 import 'package:phototimelapse/domain/models/video_settings.dart';
 import 'package:phototimelapse/ui/features/preview/preview_screen.dart';
+import 'package:phototimelapse/ui/features/preview/video_preview_screen.dart';
 import 'package:phototimelapse/ui/features/preview/view_models/preview_view_model.dart';
 
 void main() {
@@ -69,6 +70,132 @@ void main() {
     viewModel.dispose();
     directory.deleteSync(recursive: true);
   });
+
+  testWidgets(
+    'preview speed presets, frame stepping, and narrow layout work cleanly',
+    (tester) async {
+      tester.view.physicalSize = const Size(400, 820);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.reset);
+
+      final service = _RecordingExportService();
+      final directory = Directory.systemTemp.createTempSync(
+        'oneframe_preview_presets_',
+      );
+      final file = File('${directory.path}/photo.jpg')
+        ..writeAsBytesSync(img.encodeJpg(img.Image(width: 32, height: 40)));
+      final viewModel = PreviewViewModel([
+        DailyPhoto(
+          id: '1',
+          ownerId: 'test',
+          ownerName: 'test',
+          ownerAvatarUrl: null,
+          imageUrl: file.path,
+          capturedAt: DateTime(2026, 1, 1),
+          isPublic: false,
+          likeCount: 0,
+        ),
+        DailyPhoto(
+          id: '2',
+          ownerId: 'test',
+          ownerName: 'test',
+          ownerAvatarUrl: null,
+          imageUrl: file.path,
+          capturedAt: DateTime(2026, 1, 2),
+          isPublic: false,
+          likeCount: 0,
+        ),
+      ], service);
+
+      await tester.pumpWidget(
+        MaterialApp(
+          localizationsDelegates: const [AppStringsDelegate()],
+          home: PreviewScreen(viewModel: viewModel),
+        ),
+      );
+      await tester.pump(const Duration(milliseconds: 50));
+
+      expect(find.text('1 / 2'), findsOneWidget);
+      await tester.tap(find.byTooltip('Next frame'));
+      await tester.pump();
+      expect(find.text('2 / 2'), findsOneWidget);
+      await tester.tap(find.byTooltip('Previous frame'));
+      await tester.pump();
+      expect(find.text('1 / 2'), findsOneWidget);
+
+      await tester.ensureVisible(find.text('0.5s'));
+      await tester.tap(find.text('0.5s'));
+      await tester.pump();
+      expect(find.text('Video duration: 1.00 s'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+
+      await tester.pumpWidget(const SizedBox());
+      viewModel.dispose();
+      directory.deleteSync(recursive: true);
+    },
+  );
+
+  testWidgets('preview empty state displays friendly placeholder', (
+    tester,
+  ) async {
+    final service = _RecordingExportService();
+    final viewModel = PreviewViewModel(const [], service);
+
+    await tester.pumpWidget(
+      MaterialApp(
+        localizationsDelegates: const [AppStringsDelegate()],
+        home: PreviewScreen(viewModel: viewModel),
+      ),
+    );
+    await tester.pump();
+
+    expect(find.text('Your first frame will appear here.'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+
+    await tester.pumpWidget(const SizedBox());
+    viewModel.dispose();
+  });
+
+  testWidgets(
+    'video preview screen renders header, error retry state, and share action',
+    (tester) async {
+      final directory = Directory.systemTemp.createTempSync(
+        'oneframe_video_preview_test_',
+      );
+      final file = File('${directory.path}/missing.mp4');
+      var sharedCount = 0;
+
+      await tester.pumpWidget(
+        MaterialApp(
+          localizationsDelegates: const [AppStringsDelegate()],
+          home: VideoPreviewScreen(
+            file: file,
+            savedToDownloads: true,
+            onShare: (_) async {
+              sharedCount++;
+            },
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.text('Video preview'), findsOneWidget);
+      expect(find.text('Could not create video.'), findsOneWidget);
+      expect(find.text('Try again'), findsOneWidget);
+
+      await tester.tap(find.byTooltip('Share video'));
+      await tester.pump();
+      expect(sharedCount, 1);
+
+      await tester.tap(find.text('Try again'));
+      await tester.pumpAndSettle();
+      expect(find.text('Try again'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+
+      await tester.pumpWidget(const SizedBox());
+      directory.deleteSync(recursive: true);
+    },
+  );
 
   test('durations are validated and photo boundaries keep every frame', () {
     for (final invalid in [

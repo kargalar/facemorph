@@ -15,6 +15,7 @@ import '../../../data/services/face_alignment_service.dart';
 import '../../../data/services/photo_transfer_service.dart';
 import '../../app/app_view_model.dart';
 import '../../core/app_shell.dart';
+import '../../core/studio_widgets.dart';
 
 typedef _PhotoSource = ({File? file, String name, bool temporary, String? uri});
 
@@ -245,77 +246,148 @@ class _PhotoTransferScreenState extends State<PhotoTransferScreen> {
   @override
   Widget build(BuildContext context) {
     final strings = AppStrings.of(context);
+    final colors = AppColors.of(context);
     final hasPhotos = widget.viewModel.photos.isNotEmpty;
     return Scaffold(
+      extendBodyBehindAppBar: true,
       appBar: AppBar(title: Text(strings.photoTransfer)),
-      body: ConstrainedPage(
-        child: ListView(
-          children: [
-            Text(
-              strings.photoTransferHint,
-              style: Theme.of(context).textTheme.bodyLarge,
-            ),
-            const SizedBox(height: 22),
-            Card(
-              child: Padding(
+      body: AppStudioBackdrop(
+        child: ConstrainedPage(
+          child: ListView(
+            children: [
+              AppSurfaceCard(
                 padding: const EdgeInsets.all(20),
+                borderRadius: 24,
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
+                    Row(
+                      children: [
+                        const AppIconBadge(
+                          icon: Icons.import_export_rounded,
+                          size: 42,
+                          iconSize: 22,
+                        ),
+                        const SizedBox(width: 12),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                '${widget.viewModel.photos.length} ${strings.frames}',
+                                style: Theme.of(context).textTheme.titleLarge
+                                    ?.copyWith(
+                                      fontWeight: FontWeight.w800,
+                                      letterSpacing: -0.4,
+                                    ),
+                              ),
+                              const SizedBox(height: 2),
+                              Text(
+                                strings.photoTransfer,
+                                style: TextStyle(
+                                  color: colors.textSecondary,
+                                  fontSize: 12.5,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 14),
                     Text(
-                      '${widget.viewModel.photos.length} ${strings.frames}',
-                      style: Theme.of(context).textTheme.titleLarge?.copyWith(
-                        fontWeight: FontWeight.w800,
+                      strings.photoTransferHint,
+                      style: TextStyle(
+                        color: colors.textSecondary,
+                        fontSize: 13.5,
+                        height: 1.45,
                       ),
                     ),
-                    const SizedBox(height: 6),
-                    Text(strings.photoTransferHint),
-                    const SizedBox(height: 18),
-                    FilledButton.icon(
+                    const SizedBox(height: 20),
+                    AppGradientButton(
+                      label: strings.exportPhotos,
+                      icon: Icons.upload_rounded,
                       onPressed: _busy || !hasPhotos ? null : _export,
-                      icon: const Icon(Icons.upload_rounded),
-                      label: Text(strings.exportPhotos),
+                    ),
+                    const SizedBox(height: 12),
+                    SizedBox(
+                      width: double.infinity,
+                      child: OutlinedButton.icon(
+                        onPressed: _busy ? null : _importExternalFiles,
+                        icon: const Icon(Icons.photo_library_rounded),
+                        label: Text(strings.importExternalPhotos),
+                      ),
                     ),
                     const SizedBox(height: 10),
-                    OutlinedButton.icon(
-                      onPressed: _busy ? null : _importExternalFiles,
-                      icon: const Icon(Icons.photo_library_rounded),
-                      label: Text(strings.importExternalPhotos),
+                    SizedBox(
+                      width: double.infinity,
+                      child: OutlinedButton.icon(
+                        onPressed: _busy ? null : _importFolder,
+                        icon: const Icon(Icons.folder_open_rounded),
+                        label: Text(strings.importPhotoFolder),
+                      ),
                     ),
                     const SizedBox(height: 10),
-                    OutlinedButton.icon(
-                      onPressed: _busy ? null : _importFolder,
-                      icon: const Icon(Icons.folder_open_rounded),
-                      label: Text(strings.importPhotoFolder),
-                    ),
-                    const SizedBox(height: 10),
-                    OutlinedButton.icon(
-                      onPressed: _busy ? null : _import,
-                      icon: const Icon(Icons.download_rounded),
-                      label: Text(strings.importPhotos),
+                    SizedBox(
+                      width: double.infinity,
+                      child: OutlinedButton.icon(
+                        onPressed: _busy ? null : _import,
+                        icon: const Icon(Icons.download_rounded),
+                        label: Text(strings.importPhotos),
+                      ),
                     ),
                   ],
                 ),
               ),
-            ),
-            if (_error != null) ...[
-              const SizedBox(height: 14),
-              Text(
-                _error!,
-                style: TextStyle(color: Theme.of(context).colorScheme.error),
-              ),
+              if (_error != null) ...[
+                const SizedBox(height: 14),
+                AppSurfaceCard(
+                  padding: const EdgeInsets.all(14),
+                  borderColor: colors.danger.withValues(alpha: 0.4),
+                  child: Row(
+                    children: [
+                      Icon(Icons.error_outline_rounded, color: colors.danger),
+                      const SizedBox(width: 10),
+                      Expanded(
+                        child: Text(
+                          _error!,
+                          style: TextStyle(
+                            color: colors.danger,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+              if (_busy) ...[
+                const SizedBox(height: 16),
+                AppSurfaceCard(
+                  padding: const EdgeInsets.all(16),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      ClipRRect(
+                        borderRadius: BorderRadius.circular(999),
+                        child: const LinearProgressIndicator(minHeight: 6),
+                      ),
+                      const SizedBox(height: 10),
+                      Text(
+                        _exportOperation
+                            ? strings.exportingPhotos
+                            : strings.importingPhotos,
+                        style: TextStyle(
+                          color: colors.textSecondary,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
             ],
-            if (_busy) ...[
-              const SizedBox(height: 18),
-              const LinearProgressIndicator(),
-              const SizedBox(height: 8),
-              Text(
-                _exportOperation
-                    ? strings.exportingPhotos
-                    : strings.importingPhotos,
-              ),
-            ],
-          ],
+          ),
         ),
       ),
     );
@@ -676,137 +748,185 @@ class _PhotoImportReviewScreenState extends State<_PhotoImportReviewScreen> {
   @override
   Widget build(BuildContext context) {
     final strings = AppStrings.of(context);
+    final colors = AppColors.of(context);
     return PopScope(
       canPop: false,
       onPopInvokedWithResult: (didPop, _) {
         if (!didPop) unawaited(_confirmCancel());
       },
       child: Scaffold(
+        extendBodyBehindAppBar: true,
         appBar: AppBar(title: Text(strings.importReviewTitle)),
-        body: ConstrainedPage(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Text(
-                strings.importReviewHint,
-                style: Theme.of(context).textTheme.bodyLarge,
-              ),
-              const SizedBox(height: 14),
-              if (_processing) ...[
-                LinearProgressIndicator(
-                  value: widget.sources.isEmpty
-                      ? null
-                      : (_readingDates
-                            ? _processedCount / widget.sources.length
-                            : _preparedSources.isEmpty
-                            ? null
-                            : _analyzedCount / _preparedSources.length),
-                ),
-                const SizedBox(height: 8),
+        body: AppStudioBackdrop(
+          child: ConstrainedPage(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
                 Text(
-                  _readingDates
-                      ? strings.readingPhotoDatesProgress(
-                          _processedCount,
-                          widget.sources.length,
-                        )
-                      : strings.analyzingPhotosProgress(
-                          _analyzedCount,
-                          _preparedSources.length,
-                        ),
+                  strings.importReviewHint,
+                  style: TextStyle(
+                    color: colors.textSecondary,
+                    fontSize: 14.5,
+                  ),
                 ),
                 const SizedBox(height: 14),
-              ],
-              if (_error != null)
-                Padding(
-                  padding: const EdgeInsets.only(bottom: 12),
-                  child: Text(
-                    _error!,
-                    style: TextStyle(
-                      color: Theme.of(context).colorScheme.error,
+                if (_processing) ...[
+                  AppSurfaceCard(
+                    padding: const EdgeInsets.all(14),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        ClipRRect(
+                          borderRadius: BorderRadius.circular(999),
+                          child: LinearProgressIndicator(
+                            minHeight: 6,
+                            value: widget.sources.isEmpty
+                                ? null
+                                : (_readingDates
+                                      ? _processedCount / widget.sources.length
+                                      : _preparedSources.isEmpty
+                                      ? null
+                                      : _analyzedCount /
+                                            _preparedSources.length),
+                          ),
+                        ),
+                        const SizedBox(height: 8),
+                        Text(
+                          _readingDates
+                              ? strings.readingPhotoDatesProgress(
+                                  _processedCount,
+                                  widget.sources.length,
+                                )
+                              : strings.analyzingPhotosProgress(
+                                  _analyzedCount,
+                                  _preparedSources.length,
+                                ),
+                          style: TextStyle(
+                            color: colors.textSecondary,
+                            fontSize: 13,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                      ],
                     ),
                   ),
-                ),
-              if (_items.isNotEmpty)
-                Padding(
-                  padding: const EdgeInsets.only(bottom: 12),
-                  child: Text(
-                    strings.selectedPhotos(_selectedCount, _items.length),
-                    style: Theme.of(context).textTheme.titleMedium,
+                  const SizedBox(height: 14),
+                ],
+                if (_error != null)
+                  Padding(
+                    padding: const EdgeInsets.only(bottom: 12),
+                    child: Text(
+                      _error!,
+                      style: TextStyle(color: colors.danger),
+                    ),
                   ),
-                ),
-              if (_saving) ...[
-                LinearProgressIndicator(
-                  value: _cleaningUp || _selectedCount == 0
-                      ? null
-                      : _aligning
-                      ? _alignedCount / _selectedCount
-                      : _savedCount / _selectedCount,
-                ),
-                const SizedBox(height: 8),
-                Text(
-                  _cleaningUp
-                      ? strings.cleaningImportedPhotos
-                      : _aligning
-                      ? strings.aligningPhotosProgress(
-                          _alignedCount,
+                if (_items.isNotEmpty)
+                  Padding(
+                    padding: const EdgeInsets.only(bottom: 12),
+                    child: Align(
+                      alignment: Alignment.centerLeft,
+                      child: AppPillBadge(
+                        icon: Icons.check_circle_outline_rounded,
+                        label: strings.selectedPhotos(
                           _selectedCount,
+                          _items.length,
+                        ),
+                      ),
+                    ),
+                  ),
+                if (_saving) ...[
+                  AppSurfaceCard(
+                    padding: const EdgeInsets.all(14),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        ClipRRect(
+                          borderRadius: BorderRadius.circular(999),
+                          child: LinearProgressIndicator(
+                            minHeight: 6,
+                            value: _cleaningUp || _selectedCount == 0
+                                ? null
+                                : _aligning
+                                ? _alignedCount / _selectedCount
+                                : _savedCount / _selectedCount,
+                          ),
+                        ),
+                        const SizedBox(height: 8),
+                        Text(
+                          _cleaningUp
+                              ? strings.cleaningImportedPhotos
+                              : _aligning
+                              ? strings.aligningPhotosProgress(
+                                  _alignedCount,
+                                  _selectedCount,
+                                )
+                              : strings.savingPhotosProgress(
+                                  _savedCount,
+                                  _selectedCount,
+                                ),
+                          style: TextStyle(
+                            color: colors.textSecondary,
+                            fontSize: 13,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  const SizedBox(height: 12),
+                ],
+                if (_hasDuplicateDates)
+                  Padding(
+                    padding: const EdgeInsets.only(bottom: 12),
+                    child: Text(
+                      strings.importDuplicateDateHint,
+                      style: TextStyle(
+                        color: colors.textSecondary,
+                        fontSize: 12.5,
+                      ),
+                    ),
+                  ),
+                Expanded(
+                  child: _items.isEmpty
+                      ? Center(
+                          child: _processing
+                              ? const CircularProgressIndicator()
+                              : Text(_error ?? strings.importReviewEmpty),
                         )
-                      : strings.savingPhotosProgress(
-                          _savedCount,
-                          _selectedCount,
+                      : GridView.builder(
+                          gridDelegate:
+                              const SliverGridDelegateWithMaxCrossAxisExtent(
+                                maxCrossAxisExtent: _reviewTileMaxWidth,
+                                mainAxisSpacing: 12,
+                                crossAxisSpacing: 12,
+                                childAspectRatio: 0.78,
+                              ),
+                          itemCount: _visibleReviewEntries.length,
+                          itemBuilder: (context, index) {
+                            final entry = _visibleReviewEntries[index];
+                            return ClipRRect(
+                              borderRadius: BorderRadius.circular(18),
+                              clipBehavior: Clip.antiAlias,
+                              child: entry.collapsed
+                                  ? _buildReviewGroupTile(context, entry.group)
+                                  : _buildReviewTile(context, entry.item),
+                            );
+                          },
                         ),
                 ),
-                const SizedBox(height: 12),
-              ],
-              if (_hasDuplicateDates)
-                Padding(
-                  padding: const EdgeInsets.only(bottom: 12),
-                  child: Text(
-                    strings.importDuplicateDateHint,
-                    style: Theme.of(context).textTheme.bodySmall,
+                if (!_processing && _items.isNotEmpty) ...[
+                  const SizedBox(height: 14),
+                  AppGradientButton(
+                    label: strings.approveImport(_selectedCount),
+                    icon: Icons.check_rounded,
+                    loading: _saving,
+                    onPressed: _saving || _selectedCount == 0
+                        ? null
+                        : _confirmImport,
                   ),
-                ),
-              Expanded(
-                child: _items.isEmpty
-                    ? Center(
-                        child: _processing
-                            ? const CircularProgressIndicator()
-                            : Text(_error ?? strings.importReviewEmpty),
-                      )
-                    : GridView.builder(
-                        gridDelegate:
-                            const SliverGridDelegateWithMaxCrossAxisExtent(
-                              maxCrossAxisExtent: _reviewTileMaxWidth,
-                              mainAxisSpacing: 12,
-                              crossAxisSpacing: 12,
-                              childAspectRatio: 0.78,
-                            ),
-                        itemCount: _visibleReviewEntries.length,
-                        itemBuilder: (context, index) {
-                          final entry = _visibleReviewEntries[index];
-                          return entry.collapsed
-                              ? _buildReviewGroupTile(context, entry.group)
-                              : _buildReviewTile(context, entry.item);
-                        },
-                      ),
-              ),
-              if (!_processing && _items.isNotEmpty) ...[
-                const SizedBox(height: 14),
-                FilledButton.icon(
-                  onPressed: _saving || _selectedCount == 0
-                      ? null
-                      : _confirmImport,
-                  icon: _saving
-                      ? const SizedBox(
-                          width: 18,
-                          height: 18,
-                          child: CircularProgressIndicator(strokeWidth: 2),
-                        )
-                      : const Icon(Icons.check_rounded),
-                  label: Text(strings.approveImport(_selectedCount)),
-                ),
+                ],
               ],
-            ],
+            ),
           ),
         ),
       ),
